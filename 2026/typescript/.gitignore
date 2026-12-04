@@ -1,0 +1,17 @@
+node_modules
+out
+dist
+*.tgz
+coverage
+*.lcov
+logs
+*.log
+.env
+.env.*
+.cache
+.eslintcache
+*.tsbuildinfo
+.idea
+.DS_Store
+data.txt
+answers.txt
