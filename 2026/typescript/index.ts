@@ -1,7 +1,8 @@
 import dayone from "./dayone";
 import daytwo from "./daytwo";
+import daythree from "./daythree";
 
-const problems = [dayone, daytwo];
+const problems = [dayone, daytwo, daythree];
 
 for (const [index, problem] of problems.entries()) {
   console.log(`Day ${index + 1}`);
