@@ -14,4 +14,5 @@ logs
 .idea
 .DS_Store
 data.txt
+!daytemplate/data.txt
 answers.txt

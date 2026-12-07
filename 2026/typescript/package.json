@@ -6,6 +6,7 @@
   "scripts": {
     "start": "bun run index.ts",
     "dev": "bun run --watch index.ts",
+    "new-day": "bun run scripts/new-day.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

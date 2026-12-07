@@ -23,9 +23,17 @@ import { getProblemLinesFromText } from "../utils";
 const lines = await getProblemLinesFromText(__dirname);
 ```
 
-For subsequent days, copy `daytemplate` to a new directory (for example,
-`daytwo`), add that day's `data.txt`, and import and append the day to the
-`problems` array in `index.ts` in day order. Input files are gitignored.
+To bootstrap the next day, run:
+
+```bash
+npm run new-day
+```
+
+This copies all of `daytemplate` to the day after the highest existing day
+(for example, `daythree` to `dayfour`), then adds its import and `problems`
+entry in `index.ts`. The new folder includes a dummy `data.txt` containing
+`ab` and `cd`; replace it with your puzzle input. Input files are gitignored
+except for this template.
 
 ## Debugging in VS Code
 
