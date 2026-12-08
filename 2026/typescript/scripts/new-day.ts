@@ -1,13 +1,6 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-
-const dayNames = [
-  "one", "two", "three", "four", "five",
-  "six", "seven", "eight", "nine", "ten",
-  "eleven", "twelve", "thirteen", "fourteen", "fifteen",
-  "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-  "twentyone", "twentytwo", "twentythree", "twentyfour", "twentyfive",
-].map((name) => `day${name}`);
+import { dayNames } from "../utils/day-names";
 
 const root = new URL("../", import.meta.url);
 const entries = await readdir(root, { withFileTypes: true });
