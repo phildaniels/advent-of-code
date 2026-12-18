@@ -2,202 +2,311 @@ import { getProblemLinesFromText } from "../utils";
 
 const lines = await getProblemLinesFromText(__dirname);
 
-type Position = [number, number];
-type Between = [string, string]
-type From = { key: string, position: Position }
+type MinDistanceSearchDto = {
+  vertex: string,
+  distanceSoFar: number;
+}
 
-const parseInstructions = (_lines: string[]) => {
-  const locationMap = new Map<string, Position>();
-  const betweenMap = new Map<string, Between[]>();
-  const fromMap = new Map<string, From[]>();
-  for (const line of _lines) {
-    const [key, rest] = line.split(' is ') as [string, string];
+const minDistanceToNode = (graph: Map<string, string[]>, startNode: string, target: string) => {
+  const frontier = [{ vertex: startNode, distanceSoFar: 0 }];
 
-    if (rest.startsWith('at ')) {
-      const coordinates = rest.substring('at '.length);
-      const position = coordinates.split(',')!.map(s => +s) as [number, number];
-      locationMap.set(key, position);
+  let min = Infinity;
+  let seen = new Set<string>();
+
+  while (frontier.length > 0) {
+    const { vertex, distanceSoFar } = frontier.shift()!;
+
+    if (vertex === target) {
+      min = Math.min(min, distanceSoFar);
       continue;
     }
 
-    if (rest.startsWith('between ')) {
-      const between = rest.substring('between '.length).split(' and ') as [string, string];
-      const betweenEntry = betweenMap.get(key);
-      if (betweenEntry) {
-        betweenMap.set(key, [...betweenEntry, between]);
+    if (distanceSoFar > min) {
+      continue;
+    }
+
+    if (seen.has(vertex)) {
+      continue;
+    }
+    seen.add(vertex);
+
+    const next = graph.get(vertex);
+
+    if (next) {
+      frontier.push(...next.map(n => ({ vertex: n, distanceSoFar: distanceSoFar + 1 })));
+    }
+  }
+
+  return min;
+}
+
+const constructGraphFromLines = (_lines: string[]) => {
+  const graph = new Map<string, string[]>();
+
+  for (const line of lines) {
+    const [key, valuesString] = line.split('-') as [string, string];
+    const values = valuesString.split(',');
+
+    for (const value of values) {
+      const valueForKey = graph.get(key);
+      if (!valueForKey) {
+        graph.set(key, [value]);
       } else {
-        betweenMap.set(key, [between])
+        graph.set(key, [...valueForKey, value]);
       }
-      continue;
-    }
 
-    const [coordinatesString, innerKey] = rest.split(' from ') as [string, string];
-    const [leftCoordinate, rightCoordinate] = coordinatesString.split(',') as [string, string];
-    const relativeCoordinate: Position = [
-      leftCoordinate.startsWith('+') ? +leftCoordinate.substring(1) : +leftCoordinate,
-      rightCoordinate.startsWith('+') ? +rightCoordinate.substring(1) : +rightCoordinate,
-    ];
-
-    const fromEntry = fromMap.get(key);
-    if (fromEntry) {
-      fromMap.set(key, [...fromEntry, { key: innerKey, position: relativeCoordinate }]);
-    } else {
-      fromMap.set(key, [{ key: innerKey, position: relativeCoordinate }]);
+      const current2 = graph.get(value);
+      if (!current2) {
+        graph.set(value, [key]);
+      } else {
+        graph.set(value, [...current2, key]);
+      }
     }
   }
 
-  addImplicitRelationships(betweenMap, fromMap);
-  return { locationMap, betweenMap, fromMap };
+  return { graph };
 }
 
-const addImplicitRelationships = (betweenMap: Map<string, Between[]>, fromMap: Map<string, From[]>) => {
-  const addFrom = (key: string, fromKey: string, position: Position) => {
-    if (key === fromKey && position[0] === 0 && position[1] === 0) {
-      return;
-    }
-
-    const values = fromMap.get(key) ?? [];
-    if (!values.some(value => value.key === fromKey &&
-      value.position[0] === position[0] && value.position[1] === position[1])) {
-      values.push({ key: fromKey, position });
-      fromMap.set(key, values);
-    }
-  };
-
-  const endpointPair = (first: string, third: string) => [first, third].sort().join(',');
-  const midpointsByEndpoints = new Map<string, string[]>();
-
-  for (const [secondKey, values] of betweenMap.entries()) {
-    const oppositeByEndpoint = new Map<string, string>();
-    for (const [firstKey, thirdKey] of values) {
-      const pair = endpointPair(firstKey, thirdKey);
-      const midpoints = midpointsByEndpoints.get(pair) ?? [];
-      for (const midpoint of midpoints) {
-        addFrom(secondKey, midpoint, [0, 0]);
-      }
-      midpoints.push(secondKey);
-      midpointsByEndpoints.set(pair, midpoints);
-
-      const endpoints: Between[] = [[firstKey, thirdKey], [thirdKey, firstKey]];
-      for (const [endpoint, opposite] of endpoints) {
-        const previousOpposite = oppositeByEndpoint.get(endpoint);
-        if (previousOpposite !== undefined) {
-          addFrom(opposite, previousOpposite, [0, 0]);
-        } else {
-          oppositeByEndpoint.set(endpoint, opposite);
-        }
-      }
-    }
-  }
-
-  const relativeRules: { key: string, fromKey: string, position: Position }[] = [];
-  for (const [key, values] of fromMap.entries()) {
-    for (const { key: fromKey, position } of values) {
-      relativeRules.push(
-        { key, fromKey, position },
-        { key: fromKey, fromKey: key, position: [-position[0], -position[1]] },
-      );
-    }
-  }
-
-  for (const [index, left] of relativeRules.entries()) {
-    for (const right of relativeRules.slice(index + 1)) {
-      if (left.position[0] !== right.position[0] || left.position[1] !== right.position[1]) {
-        continue;
-      }
-
-      if (left.key === right.key) {
-        addFrom(left.fromKey, right.fromKey, [0, 0]);
-      }
-      if (left.fromKey === right.fromKey) {
-        addFrom(left.key, right.key, [0, 0]);
-      }
-
-      const shiftedMidpoints = midpointsByEndpoints.get(endpointPair(left.key, right.key)) ?? [];
-      const originalMidpoints = midpointsByEndpoints.get(endpointPair(left.fromKey, right.fromKey)) ?? [];
-      for (const shifted of shiftedMidpoints) {
-        for (const original of originalMidpoints) {
-          addFrom(shifted, original, left.position);
-        }
-      }
-    }
-  }
-}
-
-const findCoordinateOfKey = (keyToFind: string, instructions: string[], maxIterations = 1_000_000) => {
-  const { locationMap, betweenMap, fromMap } = parseInstructions(instructions);
-  let i = 0;
-  while (!locationMap.has(keyToFind)) {
-    i++
-    if (i % maxIterations === 0) {
-      console.warn('broke after', maxIterations)
-      break;
-    }
-
-    for (const [secondKey, values] of betweenMap.entries()) {
-      for (const [firstKey, thirdKey] of values) {
-        const first = locationMap.get(firstKey);
-        const second = locationMap.get(secondKey);
-        const third = locationMap.get(thirdKey);
-
-        if (first && third && !second) {
-          locationMap.set(secondKey, [
-            (first[0] + third[0]) / 2,
-            (first[1] + third[1]) / 2,
-          ]);
-        } else if (first && second && !third) {
-          locationMap.set(thirdKey, [
-            2 * second[0] - first[0],
-            2 * second[1] - first[1],
-          ]);
-        } else if (second && third && !first) {
-          locationMap.set(firstKey, [
-            2 * second[0] - third[0],
-            2 * second[1] - third[1],
-          ]);
-        }
-      }
-    }
-
-    for (const [key, values] of fromMap.entries()) {
-      for (const value of values) {
-        const { key: fromKey, position: fromPosition } = value;
-        if (locationMap.has(key) && locationMap.has(fromKey)) {
-          continue;
-        }
-
-        if (locationMap.has(fromKey)) {
-          const [fromKeyX, fromKeyY] = locationMap.get(fromKey)!
-          const [relativeX, relativeY] = fromPosition;
-          locationMap.set(key, [fromKeyX + relativeX, fromKeyY + relativeY]);
-        }
-
-        if (locationMap.has(key)) {
-          const [keyX, keyY] = locationMap.get(key)!;
-          const inverseX = -1 * fromPosition[0];
-          const inverseY = -1 * fromPosition[1];
-          locationMap.set(fromKey, [keyX + inverseX, keyY + inverseY]);
-        }
-      }
-    }
-  }
-
-  const keyToFindCoordinates = locationMap.get(keyToFind);
-  if (!keyToFindCoordinates) {
-    return `0,0`;
-  }
-
-  const [keyToFindX, keyToFindY] = keyToFindCoordinates;
-
-  return `${keyToFindX},${keyToFindY}`;
+const deriveCornersFromGraph = (graph: Map<string, string[]>) => {
+  const entries = [...graph.entries()];
+  const corners = entries
+    .filter(entry => entry[1].length === 2)
+    .map(entry => entry[0]) as [string, string, string, string]
+  return { entries, corners };
 }
 
 const partOne = (_lines: string[]) => {
-  return findCoordinateOfKey("SHOVEL", _lines)
+  const { graph } = constructGraphFromLines(_lines);
+  const { corners, entries } = deriveCornersFromGraph(graph);
+  const [corner1, corner2, corner3, corner4] = corners;
+  const middles = [...graph.entries()]
+    .filter(entry => entry[1].length === 4)
+    .map(entry => entry[0]);
+
+  for (const middle of middles) {
+    const minToCornerOne = minDistanceToNode(graph, middle, corner1);
+    if (minToCornerOne === Infinity) {
+      continue;
+    }
+
+    const minToCornerTwo = minDistanceToNode(graph, middle, corner2);
+    if (minToCornerOne !== minToCornerTwo) {
+      continue
+    }
+
+    const minToCornerThree = minDistanceToNode(graph, middle, corner3);
+    if (minToCornerTwo !== minToCornerThree) {
+      continue
+    }
+
+    const minToCornerFour = minDistanceToNode(graph, middle, corner4);
+    if (minToCornerThree === minToCornerFour) {
+      return middle;
+    }
+  }
+
+  return -1;
 };
 
+type Position = [number, number];
+
 const partTwo = (_lines: string[]) => {
-  return findCoordinateOfKey("X", _lines)
+  const { graph } = constructGraphFromLines(_lines);
+  const { corners, entries } = deriveCornersFromGraph(graph);
+  let unmappedVertexes = [...entries].map(([key]) => key)
+
+  const [corner1] = corners;
+  const [topVertex, rightVertex] = graph.get(corner1)! as [string, string];
+  const vertexToPositionMap = new Map<string, Position>();
+  vertexToPositionMap.set(corner1, [0, 0]);
+  vertexToPositionMap.set(topVertex, [0, 1]);
+  vertexToPositionMap.set(rightVertex, [1, 0]);
+  let i = 0;
+  const squareSize = Math.sqrt(graph.size);
+  while (!vertexToPositionMap.has("1") || !vertexToPositionMap.has("2") || !vertexToPositionMap.has("3") || !vertexToPositionMap.has("2026")) {
+    i++;
+    const vertexesMapped: string[] = [];
+    for (const vertex of unmappedVertexes) {
+      if (vertexToPositionMap.has(vertex)) {
+        vertexesMapped.push(vertex);
+        continue;
+      }
+
+      const neighbors = [...graph.get(vertex)!];
+
+      if (neighbors.every(neighbor => !vertexToPositionMap.has(neighbor))) {
+        continue;
+      }
+
+      const vertexIsEdge = neighbors.length === 3;
+      const vertexIsCorner = neighbors.length === 2;
+
+      const neighborPositions = neighbors.map(neighbor => vertexToPositionMap.get(neighbor)).filter(coordinate => !!coordinate);
+      const foundPositions = [...vertexToPositionMap.values()];
+
+      if (neighborPositions.length >= 3) {
+        const middle: Position = [
+          neighborPositions.map(([x]) => x).sort((a, b) => a - b)[1]!,
+          neighborPositions.map(([, y]) => y).sort((a, b) => a - b)[1]!,
+        ]
+        vertexToPositionMap.set(vertex, middle)
+        vertexesMapped.push(vertex);
+        continue;
+      }
+
+      if (neighborPositions.length === 2) {
+        const [firstNeighbor, secondNeighbor] = neighborPositions as [Position, Position];
+        const [firstNeighborX, firstNeighborY] = firstNeighbor!;
+        const [secondNeighborX, secondNeighborY] = secondNeighbor!;
+
+
+        const neighborsOfFirstNeighbor: Position[] = [
+          [firstNeighborX + 1, firstNeighborY] as Position,
+          [firstNeighborX - 1, firstNeighborY] as Position,
+          [firstNeighborX, firstNeighborY + 1] as Position,
+          [firstNeighborX, firstNeighborY - 1] as Position,
+        ].filter(([neighborX, neighborY]) => neighborX >= 0 && neighborY >= 0 && neighborX < squareSize && neighborY < squareSize);
+
+        const neighborsOfSecondNeighbor: Position[] = [
+          [secondNeighborX + 1, secondNeighborY] as Position,
+          [secondNeighborX - 1, secondNeighborY] as Position,
+          [secondNeighborX, secondNeighborY + 1] as Position,
+          [secondNeighborX, secondNeighborY - 1] as Position,
+        ].filter(([neighborX, neighborY]) => neighborX >= 0 && neighborY >= 0 && neighborX < squareSize && neighborY < squareSize);
+
+        const distinctIntersectingNeighbors = [...new Set([...neighborsOfFirstNeighbor, ...neighborsOfSecondNeighbor]
+          .filter(
+            ([neighborX, neighborY]) => neighborsOfFirstNeighbor.some(([xPos, yPos]) => xPos === neighborX && yPos === neighborY)
+              && neighborsOfSecondNeighbor.some(([xPos, yPos]) => xPos === neighborX && yPos === neighborY))
+          .map(([xPos, yPos]) => `${xPos}_${yPos}`))
+        ].map(s => s.split('_').map(char => +char) as Position)
+
+        const distinctIntersectingUnmappedNeighbors = distinctIntersectingNeighbors.filter(
+          ([distinctX, distinctY]) => !foundPositions.some(([xPos, yPos]) => distinctX === xPos && distinctY === yPos))
+
+        if (distinctIntersectingUnmappedNeighbors.length === 1) {
+          const position = distinctIntersectingUnmappedNeighbors[0]!;
+          vertexToPositionMap.set(vertex, position);
+          vertexesMapped.push(vertex);
+          continue;
+        }
+
+      }
+
+      const neighborDtos = neighbors.map(neighbor => {
+        const neighborsOfNeighbors = graph.get(neighbor)!;
+        return {
+          neighbor,
+          isEdgeOrCorner: neighborsOfNeighbors.length !== 4,
+          coordinates: vertexToPositionMap.get(neighbor)
+        }
+      });
+
+      const neighborsWithLocations = neighborDtos.filter(({ coordinates }) => !!coordinates);
+
+      const allPotentialCoordinates = neighborsWithLocations
+        .flatMap(({ coordinates }) => {
+          const [xPos, yPos] = coordinates!;
+          const result: Array<{ position: Position }> = [
+            { position: [xPos + 1, yPos] },
+            { position: [xPos - 1, yPos] },
+            { position: [xPos, yPos + 1] },
+            { position: [xPos, yPos - 1] },
+          ];
+
+          return result;
+        });
+
+      const distinctAllPotentialCoordinates = [
+        ...new Set(
+          allPotentialCoordinates
+            .map(({ position }) => position)
+            .map(([xPos, yPos]) => `${xPos}_${yPos}`))
+      ].map(val => val.split('_').map(char => +char) as Position)
+        .map(position => ({ position }))
+
+      const possiblePositionsForVertex = distinctAllPotentialCoordinates.filter(({ position }) => {
+        const [xPos, yPos] = position
+
+        // remove out of bounds 
+        if (xPos < 0 || yPos < 0 || xPos >= squareSize || yPos >= squareSize) {
+          return false;
+        }
+
+        if (foundPositions.some(([foundX, foundY]) => foundX === xPos && foundY === yPos)) {
+          return false;
+        }
+
+        const corners: Position[] = [
+          [0, 0],
+          [squareSize - 1, 0],
+          [0, squareSize - 1],
+          [squareSize - 1, squareSize - 1],
+        ]
+
+        if (vertexIsCorner && !corners.some(([cornerX, cornerY]) => cornerX === xPos && cornerY === yPos)) {
+          return false;
+        }
+
+
+        if (vertexIsEdge &&
+          ((xPos !== 0 && xPos !== (squareSize - 1)) && (yPos !== 0 && yPos !== (squareSize - 1)))) {
+          return false;
+        }
+
+        return true;
+      });
+
+      if (possiblePositionsForVertex.length === 1) {
+        const { position: possiblePositionForVertex } = possiblePositionsForVertex[0]!;
+        vertexToPositionMap.set(vertex, possiblePositionForVertex);
+        vertexesMapped.push(vertex);
+      }
+
+      continue;
+    }
+
+    if (vertexesMapped.length === 0 && unmappedVertexes.length > 0) {
+      throw `Iteration ${i} failed to find new mapped vertexes`;
+    }
+
+    unmappedVertexes = unmappedVertexes.filter(unmappedVertex => !vertexesMapped.includes(unmappedVertex));
+  }
+
+  const positionOf1 = vertexToPositionMap.get('1')!
+  const positionOf2 = vertexToPositionMap.get('2')!
+  const positionOf3 = vertexToPositionMap.get('3')!
+  const positionOf2026 = vertexToPositionMap.get('2026')!
+
+  const locationOf1: Position = [47, 30];
+  const locationOf2: Position = [29, 59];
+  const locationOf3: Position = [56, 35];
+
+  const offsetTo2: Position = [positionOf2[0] - positionOf1[0], positionOf2[1] - positionOf1[1]];
+  const offsetTo3: Position = [positionOf3[0] - positionOf1[0], positionOf3[1] - positionOf1[1]];
+  const xDistance = positionOf2026[0] - positionOf1[0];
+  const yDistance = positionOf2026[1] - positionOf1[1];
+
+  const determinant = offsetTo2[0] * offsetTo3[1] - offsetTo2[1] * offsetTo3[0];
+  if (determinant === 0) {
+    throw new Error("The mapped anchor lights are collinear; cannot determine orientation");
+  }
+
+  const weight2Numerator = xDistance * offsetTo3[1] - yDistance * offsetTo3[0];
+  const weight3Numerator = offsetTo2[0] * yDistance - offsetTo2[1] * xDistance;
+
+  const relativeLocation: Position = [
+    (
+      weight2Numerator * (locationOf2[0] - locationOf1[0]) +
+      weight3Numerator * (locationOf3[0] - locationOf1[0])
+    ) / determinant,
+    (
+      weight2Numerator * (locationOf2[1] - locationOf1[1]) +
+      weight3Numerator * (locationOf3[1] - locationOf1[1])
+    ) / determinant,
+  ];
+
+  return `${locationOf1[0] + relativeLocation[0]},${locationOf1[1] + relativeLocation[1]}`;
 };
 
 export default { partOne: () => partOne(lines), partTwo: () => partTwo(lines) };

@@ -1,3 +1,5 @@
+export { formatGraph, formatGraphSvg, printGraph, writeGraphSvg } from "./graph";
+
 export const getFileText = async (cwd: string, fileName: string) => {
   return Bun.file(`${cwd}/${fileName}`).text();
 };

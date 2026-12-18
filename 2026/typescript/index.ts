@@ -5,8 +5,9 @@ import daythree from "./daythree";
 import dayfour from "./dayfour";
 import dayfive from "./dayfive";
 import daysix from "./daysix";
+import dayseven from "./dayseven";
 
-const problems = [dayone, daytwo, daythree, dayfour, dayfive, daysix];
+const problems = [dayone, daytwo, daythree, dayfour, dayfive, daysix, dayseven];
 
 const getResult = createProblemCache(import.meta.dir, !Bun.argv.includes("--no-cache"));
 

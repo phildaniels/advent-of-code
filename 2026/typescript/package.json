@@ -9,6 +9,10 @@
     "new-day": "bun run scripts/new-day.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@viz-js/viz": "^3.32.0",
+    "beautiful-mermaid": "^1.1.3"
+  },
   "devDependencies": {
     "@types/bun": "^1.4.5"
   },
